@@ -1,0 +1,434 @@
+﻿
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Program.cs =====
+
+using BoardGame.Logic;
+using BoardGame.Services;
+
+SaveService saveService = new SaveService();
+
+Console.WriteLine("================================");
+Console.WriteLine("          ИГРА-ХОДИЛКА");
+Console.WriteLine("================================");
+
+Console.WriteLine("1 - Новая игра");
+Console.WriteLine("2 - Загрузить сохранение");
+Console.WriteLine("Q - Выход");
+
+Console.Write("\nВыберите действие: ");
+string command = Console.ReadLine() ?? "";
+
+Game game;
+
+if (command == "1")
+{
+    game = new Game("Данил", "Алексей");
+}
+else if (command == "2")
+{
+    var save = saveService.Load();
+
+    if (save == null)
+    {
+        Console.WriteLine("Сохранение не найдено!");
+        return;
+    }
+
+    game = new Game(save);
+    Console.WriteLine("Игра успешно загружена!");
+}
+else
+{
+    Console.WriteLine("Выход из игры.");
+    return;
+}
+
+while (true)
+{
+    game.MakeTurn();
+
+    saveService.Save(game.CreateSave());
+
+    Console.WriteLine("\nНажмите Enter для следующего хода.");
+    Console.WriteLine("Для выхода нажмите Q.");
+
+    string nextCommand = Console.ReadLine() ?? "";
+
+    if (nextCommand.Equals("q", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("Игра сохранена!");
+        break;
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Logic\Dice.cs =====
+
+namespace BoardGame.Logic
+{
+    /// <summary>
+    /// Представляет игровой кубик.
+    /// </summary>
+    public class Dice
+    {
+        private Random random = new Random();
+
+        /// <summary>
+        /// Возвращает случайное число от 1 до 6.
+        /// </summary>
+        public int Roll()
+        {
+            return random.Next(1, 7);
+        }
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Logic\Game.cs =====
+
+using System;
+using System.Collections.Generic;
+using BoardGame.Models;
+
+namespace BoardGame.Logic
+{
+    /// <summary>
+    /// Управляет игровым процессом.
+    /// </summary>
+    public class Game
+    {
+        private List<Player> players;
+        private Board board;
+        private Dice dice;
+        private int currentPlayerIndex;
+        private bool[] skipNextTurn;
+
+        public Game(string firstPlayer, string secondPlayer)
+        {
+            players = new List<Player>
+            {
+                new Player(firstPlayer),
+                new Player(secondPlayer)
+            };
+
+            board = new Board();
+            dice = new Dice();
+            currentPlayerIndex = 0;
+            skipNextTurn = new bool[players.Count];
+        }
+
+        public Game(GameSave save)
+        {
+            players = save.Players;
+            board = new Board();
+            dice = new Dice();
+            currentPlayerIndex = save.CurrentPlayerIndex;
+            skipNextTurn = save.SkipNextTurn.ToArray();
+        }
+
+        public GameSave CreateSave()
+        {
+            return new GameSave
+            {
+                Players = players,
+                CurrentPlayerIndex = currentPlayerIndex,
+                SkipNextTurn = new List<bool>(skipNextTurn)
+            };
+        }
+
+        public void MakeTurn()
+        {
+            Player player = players[currentPlayerIndex];
+
+            Console.WriteLine("\nХод игрока: " + player.Name);
+
+            ShowBoard();
+
+            if (skipNextTurn[currentPlayerIndex])
+            {
+                Console.WriteLine(player.Name + " пропускает ход!");
+                skipNextTurn[currentPlayerIndex] = false;
+                NextPlayer();
+                return;
+            }
+
+            Console.WriteLine("Нажмите Enter, чтобы бросить кубик.");
+            Console.ReadLine();
+
+            int result = dice.Roll();
+
+            Console.WriteLine("Выпало на кубике: " + result);
+
+            int newPosition = player.Position + result;
+
+            if (newPosition > board.Size)
+            {
+                Console.WriteLine("Для финиша нужно выбросить точное число.");
+                NextPlayer();
+                return;
+            }
+
+            player.Move(result);
+
+            if (player.Position == board.Size)
+            {
+                ShowBoard();
+                Console.WriteLine(player.Name + " победил!");
+                Environment.Exit(0);
+            }
+
+            Cell cell = board.GetCell(player.Position);
+
+            Console.WriteLine("Вы попали на клетку " + cell.Number);
+
+            switch (cell.Type)
+            {
+                case CellType.Bonus:
+                    MovePlayer(player, cell.Effect);
+                    Console.WriteLine("Бонус! Вперёд на " + cell.Effect + " клетки.");
+                    break;
+
+                case CellType.Penalty:
+                    MovePlayer(player, -cell.Effect);
+                    Console.WriteLine("Штраф! Назад на " + cell.Effect + " клетки.");
+                    break;
+
+                case CellType.SkipTurn:
+                    Console.WriteLine("Следующий ход будет пропущен!");
+                    skipNextTurn[currentPlayerIndex] = true;
+                    break;
+
+                default:
+                    Console.WriteLine("Обычная клетка.");
+                    break;
+            }
+
+            Console.WriteLine("\nПоложение игроков:");
+
+            foreach (Player p in players)
+            {
+                Console.WriteLine(p.Name + ": клетка " + p.Position);
+            }
+
+            NextPlayer();
+        }
+
+        private void MovePlayer(Player player, int steps)
+        {
+            player.Move(steps);
+
+            if (player.Position < 0)
+            {
+                player.Move(-player.Position);
+            }
+
+            if (player.Position >= board.Size)
+            {
+                player.Move(board.Size - 1 - player.Position);
+            }
+        }
+
+        private void NextPlayer()
+        {
+            currentPlayerIndex++;
+
+            if (currentPlayerIndex >= players.Count)
+            {
+                currentPlayerIndex = 0;
+            }
+        }
+
+        private void ShowBoard()
+        {
+            Console.WriteLine("\n========== ИГРОВОЕ ПОЛЕ ==========");
+
+            for (int i = 1; i <= board.Size; i++)
+            {
+                string symbol = i.ToString("00");
+
+                foreach (Player p in players)
+                {
+                    if (p.Position == i)
+                    {
+                        symbol = p == players[0] ? "Д" : "А";
+                    }
+                }
+
+                Console.Write("[" + symbol + "]");
+
+                if (i % 10 == 0)
+                {
+                    Console.WriteLine();
+                }
+            }
+
+            Console.WriteLine("\n==================================");
+            Console.WriteLine("Д - " + players[0].Name +
+                              " | А - " + players[1].Name);
+        }
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Models\Board.cs =====
+
+using System.Collections.Generic;
+
+namespace BoardGame.Models
+{
+    /// <summary>
+    /// Игровое поле, состоящее из клеток.
+    /// </summary>
+    public class Board
+    {
+        public List<Cell> Cells { get; private set; }
+
+        public int Size => Cells.Count;
+
+        public Board()
+        {
+            Cells = new List<Cell>();
+
+            for (int i = 1; i <= 30; i++)
+            {
+                Cells.Add(new Cell(i, CellType.Normal));
+            }
+
+            Cells[4] = new Cell(5, CellType.Bonus, 3);
+            Cells[9] = new Cell(10, CellType.Penalty, 2);
+            Cells[14] = new Cell(15, CellType.SkipTurn);
+            Cells[19] = new Cell(20, CellType.Bonus, 4);
+            Cells[24] = new Cell(25, CellType.Penalty, 3);
+        }
+
+        public Cell GetCell(int position)
+        {
+            return Cells[position - 1];
+        }
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Models\Cell.cs =====
+
+namespace BoardGame.Models
+{
+    /// <summary>
+    /// Тип клетки игрового поля.
+    /// </summary>
+    public enum CellType
+    {
+        Normal,
+        Bonus,
+        Penalty,
+        SkipTurn
+    }
+
+    /// <summary>
+    /// Представляет одну клетку игрового поля.
+    /// </summary>
+    public class Cell
+    {
+        public int Number { get; set; }
+
+        public CellType Type { get; set; }
+
+        public int Effect { get; set; }
+
+        public Cell(int number, CellType type, int effect = 0)
+        {
+            Number = number;
+            Type = type;
+            Effect = effect;
+        }
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Models\GameSave.cs =====
+
+using System.Collections.Generic;
+
+namespace BoardGame.Models
+{
+    /// <summary>
+    /// Хранит состояние игры для сохранения.
+    /// </summary>
+    public class GameSave
+    {
+        public List<Player> Players { get; set; } = new List<Player>();
+
+        public int CurrentPlayerIndex { get; set; }
+
+        public List<bool> SkipNextTurn { get; set; } = new List<bool>();
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Models\Player.cs =====
+
+namespace BoardGame.Models
+{
+    /// <summary>
+    /// Представляет игрока в настольной игре.
+    /// </summary>
+    public class Player
+    {
+        public string Name { get; set; }
+
+        public int Position { get; set; }
+
+        public Player(string name)
+        {
+            Name = name;
+            Position = 0;
+        }
+
+        /// <summary>
+        /// Перемещает игрока на указанное количество клеток.
+        /// </summary>
+        public void Move(int steps)
+        {
+            Position += steps;
+        }
+    }
+}
+
+
+===== C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame\Services\SaveService.cs =====
+
+using System.IO;
+using System.Text.Json;
+using BoardGame.Models;
+
+namespace BoardGame.Services
+{
+    /// <summary>
+    /// Сохраняет и загружает состояние игры.
+    /// </summary>
+    public class SaveService
+    {
+        private const string FileName = "savegame.json";
+
+        public void Save(GameSave save)
+        {
+            string json = JsonSerializer.Serialize(
+                save,
+                new JsonSerializerOptions { WriteIndented = true }
+            );
+
+            File.WriteAllText(FileName, json);
+        }
+
+        public GameSave? Load()
+        {
+            if (!File.Exists(FileName))
+            {
+                return null;
+            }
+
+            string json = File.ReadAllText(FileName);
+
+            return JsonSerializer.Deserialize<GameSave>(json);
+        }
+    }
+}
