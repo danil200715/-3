@@ -101,3 +101,4 @@ C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame.Tes
 C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame.Tests\obj\Debug\net10.0\BoardGame.Tests.pdb
 C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame.Tests\obj\Debug\net10.0\BoardGame.Tests.genruntimeconfig.cache
 C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame.Tests\obj\Debug\net10.0\ref\BoardGame.Tests.dll
+C:\Users\Екатерина\OneDrive\Рабочий стол\лр3\BoardGame.Tests\obj\Debug\net10.0\BoardGame.Tests.sourcelink.json
